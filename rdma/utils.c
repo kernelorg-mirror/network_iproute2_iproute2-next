@@ -92,7 +92,8 @@ static int get_port_from_argv(struct rd *rd, uint32_t *port,
 
 		if (isdigit(*slash)) {
 			*is_dump_all = false;
-			*port = atoi(slash);
+			if (get_u32(port, slash, 10))
+				return -EINVAL;
 		}
 		if (!*port && strlen(slash))
 			return -EINVAL;
@@ -138,7 +139,6 @@ static int add_filter(struct rd *rd, char *key, char *value,
 	struct filter_entry *fe;
 	bool key_found = false;
 	int idx = 0;
-	char *endp;
 	int ret;
 
 	fe = calloc(1, sizeof(*fe));
@@ -181,9 +181,8 @@ static int add_filter(struct rd *rd, char *key, char *value,
 		goto err_alloc;
 	}
 
-	errno = 0;
-	strtol(fe->value, &endp, 10);
-	if (valid_filters[idx].is_doit && !errno && *endp == '\0')
+	if (valid_filters[idx].is_doit &&
+	    !get_u32(&fe->numeric_value, fe->value, 10))
 		fe->is_doit = true;
 
 	for (idx = 0; idx < strlen(fe->value); idx++)
@@ -206,7 +205,7 @@ bool rd_doit_index(struct rd *rd, uint32_t *idx)
 
 	list_for_each_entry(fe, &rd->filter_list, list) {
 		if (fe->is_doit) {
-			*idx = atoi(fe->value);
+			*idx = fe->numeric_value;
 			return true;
 		}
 	}

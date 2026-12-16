@@ -41,10 +41,11 @@ struct filter_entry {
 	char *key;
 	char *value;
 	/*
-	 * This field means that we can try to issue .doit callback
-	 * on value above. This value can be converted to integer
-	 * with simple atoi(). Otherwise "is_doit" will be false.
+	 * When the filter accepts a .doit callback and "value" is a single
+	 * number, it is converted once here and "is_doit" is set. Anything
+	 * else, a list or a non-numeric value, leaves "is_doit" false.
 	 */
+	uint32_t numeric_value;
 	uint8_t is_doit:1;
 };
 
