@@ -380,6 +380,20 @@ int get_u16(__u16 *val, const char *arg, int base)
 	return 0;
 }
 
+/* Parse a 12 bit VLAN ID. Whether the reserved values 0 and 4095 are
+ * meaningful depends on the command, so callers must check for those.
+ */
+int get_vlan_id(__u16 *val, const char *arg)
+{
+	__u16 id;
+
+	if (get_u16(&id, arg, 0) || id >= 4096)
+		return -1;
+
+	*val = id;
+	return 0;
+}
+
 int get_u8(__u8 *val, const char *arg, int base)
 {
 	unsigned long res;
