@@ -24,6 +24,7 @@
 #include <math.h>
 
 #include "rt_names.h"
+#include "utils.h"
 
 #include "version.h"
 
@@ -37,20 +38,7 @@ int dump_zeros;
 unsigned long magic_number;
 double W;
 
-static int generic_proc_open(const char *env, const char *name)
-{
-	char store[1024];
-	char *p = getenv(env);
-
-	if (!p) {
-		p = getenv("PROC_ROOT") ? : "/proc";
-		snprintf(store, sizeof(store)-1, "%s/%s", p, name);
-		p = store;
-	}
-	return open(p, O_RDONLY);
-}
-
-static int net_rtacct_open(void)
+static FILE *net_rtacct_open(void)
 {
 	return generic_proc_open("PROC_NET_RTACCT", "net/rt_acct");
 }
@@ -91,6 +79,7 @@ static void nread(int fd, char *buf, int tot)
 static __u32 *read_kern_table(__u32 *tbl)
 {
 	static __u32 *tbl_ptr;
+	FILE *fp;
 	int fd;
 
 	if (magic_number) {
@@ -114,13 +103,16 @@ static __u32 *read_kern_table(__u32 *tbl)
 		return tbl_ptr;
 	}
 
-	fd = net_rtacct_open();
-	if (fd >= 0) {
-		nread(fd, (char *)tbl, 256*16);
-		close(fd);
-	} else {
-		memset(tbl, 0, 256*16);
+	/* leave the table zeroed if the kernel data cannot be read */
+	memset(tbl, 0, 256*16);
+
+	fp = net_rtacct_open();
+	if (fp) {
+		if (fread(tbl, 256*16, 1, fp) != 1)
+			memset(tbl, 0, 256*16);
+		fclose(fp);
 	}
+
 	return tbl;
 }
 
