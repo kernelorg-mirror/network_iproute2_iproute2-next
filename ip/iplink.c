@@ -901,8 +901,7 @@ int iplink_parse(int argc, char **argv, struct iplink_req *req, char **type)
 			NEXT_ARG();
 			if (index)
 				duparg("index", *argv);
-			index = atoi(*argv);
-			if (index <= 0)
+			if (get_integer(&index, *argv, 0) || index <= 0)
 				invarg("Invalid \"index\" value", *argv);
 		} else if (matches(*argv, "link") == 0) {
 			NEXT_ARG();

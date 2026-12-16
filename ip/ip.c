@@ -202,7 +202,9 @@ int main(int argc, char **argv)
 			argv++;
 			if (argc <= 1)
 				missarg("loop count");
-			max_flush_loops = atoi(argv[1]);
+			if (get_integer(&max_flush_loops, argv[1], 0) ||
+			    max_flush_loops < 0)
+				invarg("Invalid \"loops\" value", argv[1]);
 		} else if (matches(opt, "-family") == 0) {
 			argc--;
 			argv++;
