@@ -18,6 +18,7 @@
 #include "msg.h"
 #include "misc.h"
 #include "node.h"
+#include "utils.h"
 
 static int node_list_cb(const struct nlmsghdr *nlh, void *data)
 {
@@ -224,10 +225,13 @@ get_ops:
 	/* Get rekeying time */
 	opt_rekeying = get_opt(opts, "rekeying");
 	if (opt_rekeying) {
-		if (!strcmp(opt_rekeying->val, "now"))
+		if (!strcmp(opt_rekeying->val, "now")) {
 			rekeying = TIPC_REKEYING_NOW;
-		else
-			rekeying = atoi(opt_rekeying->val);
+		} else if (get_u32(&rekeying, opt_rekeying->val, 0)) {
+			fprintf(stderr, "error, invalid rekeying interval \"%s\"\n",
+				opt_rekeying->val);
+			return -EINVAL;
+		}
 	}
 
 	/* Get algorithm name, default: "gcm(aes)" */
@@ -380,8 +384,9 @@ static int cmd_node_get_netid(struct nlmsghdr *nlh, const struct cmd *cmd,
 static int cmd_node_set_netid(struct nlmsghdr *nlh, const struct cmd *cmd,
 			      struct cmdl *cmdl, void *data)
 {
-	int netid;
 	struct nlattr *nest;
+	__u32 netid;
+	char *arg;
 
 	if (help_flag) {
 		(cmd->help)(cmdl);
@@ -399,7 +404,11 @@ static int cmd_node_set_netid(struct nlmsghdr *nlh, const struct cmd *cmd,
 			cmdl->argv[0]);
 		return -EINVAL;
 	}
-	netid = atoi(shift_cmdl(cmdl));
+	arg = shift_cmdl(cmdl);
+	if (get_u32(&netid, arg, 0)) {
+		fprintf(stderr, "error, invalid netid \"%s\"\n", arg);
+		return -EINVAL;
+	}
 
 	nest = mnl_attr_nest_start(nlh, TIPC_NLA_NET);
 	mnl_attr_put_u32(nlh, TIPC_NLA_NET_ID, netid);
