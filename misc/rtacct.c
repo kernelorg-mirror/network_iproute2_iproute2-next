@@ -11,6 +11,7 @@
 #include <fcntl.h>
 #include <string.h>
 #include <errno.h>
+#include <limits.h>
 #include <time.h>
 #include <sys/time.h>
 #include <sys/file.h>
@@ -439,14 +440,22 @@ int main(int argc, char *argv[])
 			no_output = 1;
 			break;
 		case 'd':
-			scan_interval = 1000*atoi(optarg);
+			if (get_integer(&scan_interval, optarg, 0) ||
+			    scan_interval <= 0 ||
+			    scan_interval > INT_MAX / 1000) {
+				fprintf(stderr, "rtacct: invalid scan interval\n");
+				exit(-1);
+			}
+			scan_interval *= 1000;
 			break;
 		case 't':
-			if (sscanf(optarg, "%d", &time_constant) != 1 ||
-			    time_constant <= 0) {
+			if (get_integer(&time_constant, optarg, 0) ||
+			    time_constant <= 0 ||
+			    time_constant > INT_MAX / 1000) {
 				fprintf(stderr, "rtacct: invalid time constant divisor\n");
 				exit(-1);
 			}
+			time_constant *= 1000;
 			break;
 		case 'v':
 		case 'V':
@@ -491,8 +500,7 @@ int main(int argc, char *argv[])
 
 	if (scan_interval > 0) {
 		if (time_constant == 0)
-			time_constant = 60;
-		time_constant *= 1000;
+			time_constant = 60 * 1000;
 		W = 1 - 1/exp(log(10)*(double)scan_interval/time_constant);
 		if ((fd = socket(AF_UNIX, SOCK_STREAM, 0)) < 0) {
 			perror("rtacct: socket");
