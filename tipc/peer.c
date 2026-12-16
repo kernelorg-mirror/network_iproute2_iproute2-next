@@ -18,6 +18,7 @@
 #include "msg.h"
 #include "misc.h"
 #include "peer.h"
+#include "utils.h"
 
 static int cmd_peer_rm_addr(struct nlmsghdr *nlh, const struct cmd *cmd,
 			    struct cmdl *cmdl, void *data)
@@ -36,10 +37,14 @@ static int cmd_peer_rm_addr(struct nlmsghdr *nlh, const struct cmd *cmd,
 
 	/* First try legacy Z.C.N format, then integer format */
 	addr = str2addr(str);
-	if (!addr)
-		addr = atoi(str);
-	if (!addr)
-		return -1;
+	if (!addr && get_u32(&addr, str, 0)) {
+		fprintf(stderr, "error, invalid address \"%s\"\n", str);
+		return -EINVAL;
+	}
+	if (!addr) {
+		fprintf(stderr, "error, address cannot be zero\n");
+		return -EINVAL;
+	}
 
 	nlh = msg_init(TIPC_NL_PEER_REMOVE);
 	if (!nlh) {
