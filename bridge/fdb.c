@@ -354,6 +354,7 @@ static int fdb_show(int argc, char **argv)
 {
 	char *filter_dev = NULL;
 	char *br = NULL;
+	__u16 vid;
 	int rc;
 
 	while (argc > 0) {
@@ -367,7 +368,9 @@ static int fdb_show(int argc, char **argv)
 			NEXT_ARG();
 			if (filter_vlan)
 				duparg("vlan", *argv);
-			filter_vlan = atoi(*argv);
+			if (get_vlan_id(&vid, *argv))
+				invarg("invalid VLAN ID", *argv);
+			filter_vlan = vid;
 		} else if (strcmp(*argv, "state") == 0) {
 			unsigned int state;
 
@@ -473,6 +476,7 @@ static int fdb_modify(int cmd, int flags, int argc, char **argv)
 	unsigned long vni = ~0;
 	unsigned long src_vni = ~0;
 	unsigned int via = 0;
+	__u16 vlan_id;
 	char *endptr;
 	short vid = -1;
 	__u32 nhid = 0;
@@ -540,7 +544,9 @@ static int fdb_modify(int cmd, int flags, int argc, char **argv)
 			if (vid >= 0)
 				duparg2("vlan", *argv);
 			NEXT_ARG();
-			vid = atoi(*argv);
+			if (get_vlan_id(&vlan_id, *argv))
+				invarg("invalid VLAN ID", *argv);
+			vid = vlan_id;
 		} else if (matches(*argv, "use") == 0) {
 			req.ndm.ndm_flags |= NTF_USE;
 		} else if (matches(*argv, "extern_learn") == 0) {
@@ -645,6 +651,7 @@ static int fdb_get(int argc, char **argv)
 	int br_ifindex = 0;
 	char *addr = NULL;
 	short vlan = -1;
+	__u16 vlan_id;
 	char *endptr;
 	int ret;
 
@@ -672,7 +679,9 @@ static int fdb_get(int argc, char **argv)
 			if (vlan >= 0)
 				duparg2("vlan", *argv);
 			NEXT_ARG();
-			vlan = atoi(*argv);
+			if (get_vlan_id(&vlan_id, *argv))
+				invarg("invalid VLAN ID", *argv);
+			vlan = vlan_id;
 		} else if (matches(*argv, "dynamic") == 0) {
 			filter_dynamic = 1;
 		} else {
@@ -768,6 +777,7 @@ static int fdb_flush(int argc, char **argv)
 	inet_prefix dst;
 	int dst_ok = 0;
 	short vid = -1;
+	__u16 vlan_id;
 	__u32 nhid = 0;
 	char *endptr;
 
@@ -836,7 +846,9 @@ static int fdb_flush(int argc, char **argv)
 			if (vid >= 0)
 				duparg2("vlan", *argv);
 			NEXT_ARG();
-			vid = atoi(*argv);
+			if (get_vlan_id(&vlan_id, *argv))
+				invarg("invalid VLAN ID", *argv);
+			vid = vlan_id;
 		} else if (strcmp(*argv, "src_vni") == 0) {
 			NEXT_ARG();
 			src_vni = strtoul(*argv, &endptr, 0);
@@ -900,11 +912,6 @@ static int fdb_flush(int argc, char **argv)
 				brport);
 			return -1;
 		}
-	}
-
-	if (vid >= 4096) {
-		fprintf(stderr, "Invalid VLAN ID \"%hu\"\n", vid);
-		return -1;
 	}
 
 	/* if self and master were not specified assume self */
