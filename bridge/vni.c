@@ -40,6 +40,18 @@ static void usage(void)
 	exit(-1);
 }
 
+/* VNIs are 24 bits wide */
+static int get_vni(__u32 *val, const char *arg)
+{
+	__u32 vni;
+
+	if (get_u32(&vni, arg, 0) || vni >> 24)
+		return -1;
+
+	*val = vni;
+	return 0;
+}
+
 static int parse_vni_filter(const char *argv, struct nlmsghdr *n, int reqsize,
 			    inet_prefix *group)
 {
@@ -55,15 +67,20 @@ static int parse_vni_filter(const char *argv, struct nlmsghdr *n, int reqsize,
 
 	while (vni != NULL) {
 		__u32 vni_start = 0, vni_end = 0;
+		char *orig = strdupa(vni);	/* split in place below */
 
 		v = strchr(vni, '-');
-		if (v) {
-			*v = '\0';
-			v++;
-			vni_start = atoi(vni);
-			vni_end = atoi(v);
-		} else {
-			vni_start = atoi(vni);
+		if (v)
+			*v++ = '\0';
+
+		if (get_vni(&vni_start, vni)) {
+			fprintf(stderr, "Invalid VNI \"%s\"\n", orig);
+			return -1;
+		}
+
+		if (v && (get_vni(&vni_end, v) || vni_start >= vni_end)) {
+			fprintf(stderr, "Invalid VNI range \"%s\"\n", orig);
+			return -1;
 		}
 		nlvlist_e = addattr_nest(n, reqsize, VXLAN_VNIFILTER_ENTRY |
 					 NLA_F_NESTED);
@@ -131,8 +148,9 @@ static int vni_modify(int cmd, int argc, char **argv)
 		return -1;
 	}
 
-	parse_vni_filter(vni, &req.n, sizeof(req),
-			 (daddr_present ? &daddr : NULL));
+	if (parse_vni_filter(vni, &req.n, sizeof(req),
+			     (daddr_present ? &daddr : NULL)))
+		return -1;
 
 	req.tmsg.ifindex = ll_name_to_index(d);
 	if (req.tmsg.ifindex == 0) {
