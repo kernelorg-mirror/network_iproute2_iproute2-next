@@ -616,7 +616,8 @@ static void cmd_link_set_help(struct cmdl *cmdl)
 static int cmd_link_set_prop(struct nlmsghdr *nlh, const struct cmd *cmd,
 			     struct cmdl *cmdl, void *data)
 {
-	int val;
+	char *arg;
+	__u32 val;
 	int prop;
 	struct nlattr *props;
 	struct nlattr *attrs;
@@ -644,7 +645,11 @@ static int cmd_link_set_prop(struct nlmsghdr *nlh, const struct cmd *cmd,
 		fprintf(stderr, "error, missing value\n");
 		return -EINVAL;
 	}
-	val = atoi(shift_cmdl(cmdl));
+	arg = shift_cmdl(cmdl);
+	if (get_u32(&val, arg, 0)) {
+		fprintf(stderr, "error, invalid value \"%s\"\n", arg);
+		return -EINVAL;
+	}
 
 	if (parse_opts(opts, cmdl) < 0)
 		return -EINVAL;
@@ -751,9 +756,16 @@ static int cmd_link_set_bcast(struct nlmsghdr *nlh, const struct cmd *cmd,
 	if (method)
 		mnl_attr_put_u32(nlh, TIPC_NLA_PROP_BROADCAST, method);
 
-	if (opt)
-		mnl_attr_put_u32(nlh, TIPC_NLA_PROP_BROADCAST_RATIO,
-				 atoi(opt->val));
+	if (opt) {
+		__u32 ratio;
+
+		if (get_u32(&ratio, opt->val, 0)) {
+			fprintf(stderr, "error, invalid ratio \"%s\"\n",
+				opt->val);
+			return -EINVAL;
+		}
+		mnl_attr_put_u32(nlh, TIPC_NLA_PROP_BROADCAST_RATIO, ratio);
+	}
 
 	mnl_attr_nest_end(nlh, props);
 	mnl_attr_nest_end(nlh, attrs);
@@ -777,14 +789,19 @@ static int cmd_link_set(struct nlmsghdr *nlh, const struct cmd *cmd,
 static int cmd_link_mon_set_prop(struct nlmsghdr *nlh, const struct cmd *cmd,
 				 struct cmdl *cmdl, void *data)
 {
-	int size;
 	struct nlattr *attrs;
+	__u32 size;
+	char *arg;
 
 	if (cmdl->argc != cmdl->optind + 1) {
 		fprintf(stderr, "error, missing value\n");
 		return -EINVAL;
 	}
-	size = atoi(shift_cmdl(cmdl));
+	arg = shift_cmdl(cmdl);
+	if (get_u32(&size, arg, 0)) {
+		fprintf(stderr, "error, invalid threshold \"%s\"\n", arg);
+		return -EINVAL;
+	}
 
 	nlh = msg_init(TIPC_NL_MON_SET);
 	if (!nlh) {
