@@ -488,6 +488,7 @@ static int cmd_bearer_enable(struct nlmsghdr *nlh, const struct cmd *cmd,
 			     struct cmdl *cmdl, void *data)
 {
 	int err;
+	__u32 val;
 	struct opt *opt;
 	struct nlattr *nest;
 	struct opt opts[] = {
@@ -522,14 +523,25 @@ static int cmd_bearer_enable(struct nlmsghdr *nlh, const struct cmd *cmd,
 	}
 	nest = mnl_attr_nest_start(nlh, TIPC_NLA_BEARER);
 
-	if ((opt = get_opt(opts, "domain")))
-		mnl_attr_put_u32(nlh, TIPC_NLA_BEARER_DOMAIN, atoi(opt->val));
+	if ((opt = get_opt(opts, "domain"))) {
+		if (get_u32(&val, opt->val, 0)) {
+			fprintf(stderr, "error, invalid domain \"%s\"\n",
+				opt->val);
+			return -EINVAL;
+		}
+		mnl_attr_put_u32(nlh, TIPC_NLA_BEARER_DOMAIN, val);
+	}
 
 	if ((opt = get_opt(opts, "priority"))) {
 		struct nlattr *props;
 
+		if (get_u32(&val, opt->val, 0)) {
+			fprintf(stderr, "error, invalid priority \"%s\"\n",
+				opt->val);
+			return -EINVAL;
+		}
 		props = mnl_attr_nest_start(nlh, TIPC_NLA_BEARER_PROP);
-		mnl_attr_put_u32(nlh, TIPC_NLA_PROP_PRIO, atoi(opt->val));
+		mnl_attr_put_u32(nlh, TIPC_NLA_PROP_PRIO, val);
 		mnl_attr_nest_end(nlh, props);
 	}
 
@@ -633,8 +645,9 @@ static void cmd_bearer_set_l2_help(struct cmdl *cmdl, char *media)
 static int cmd_bearer_set_prop(struct nlmsghdr *nlh, const struct cmd *cmd,
 			       struct cmdl *cmdl, void *data)
 {
+	char *arg;
 	int err;
-	int val;
+	__u32 val;
 	int prop;
 	struct nlattr *props;
 	struct nlattr *attrs;
@@ -666,7 +679,11 @@ static int cmd_bearer_set_prop(struct nlmsghdr *nlh, const struct cmd *cmd,
 		fprintf(stderr, "error, missing value\n");
 		return -EINVAL;
 	}
-	val = atoi(shift_cmdl(cmdl));
+	arg = shift_cmdl(cmdl);
+	if (get_u32(&val, arg, 0)) {
+		fprintf(stderr, "error, invalid value \"%s\"\n", arg);
+		return -EINVAL;
+	}
 
 	if (parse_opts(opts, cmdl) < 0)
 		return -EINVAL;
