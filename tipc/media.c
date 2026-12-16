@@ -16,6 +16,7 @@
 #include "cmdl.h"
 #include "msg.h"
 #include "media.h"
+#include "utils.h"
 
 static int media_list_cb(const struct nlmsghdr *nlh, void *data)
 {
@@ -170,7 +171,8 @@ static void cmd_media_set_help(struct cmdl *cmdl)
 static int cmd_media_set_prop(struct nlmsghdr *nlh, const struct cmd *cmd,
 			 struct cmdl *cmdl, void *data)
 {
-	int val;
+	char *arg;
+	__u32 val;
 	int prop;
 	struct nlattr *props;
 	struct nlattr *attrs;
@@ -200,7 +202,11 @@ static int cmd_media_set_prop(struct nlmsghdr *nlh, const struct cmd *cmd,
 		fprintf(stderr, "error, missing value\n");
 		return -EINVAL;
 	}
-	val = atoi(shift_cmdl(cmdl));
+	arg = shift_cmdl(cmdl);
+	if (get_u32(&val, arg, 0)) {
+		fprintf(stderr, "error, invalid value \"%s\"\n", arg);
+		return -EINVAL;
+	}
 
 	if (parse_opts(opts, cmdl) < 0)
 		return -EINVAL;
