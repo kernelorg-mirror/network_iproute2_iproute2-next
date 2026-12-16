@@ -369,6 +369,8 @@ static int brlink_modify(int argc, char **argv)
 	__s8 state = -1;
 	__s16 mode = -1;
 	__u16 flags = 0;
+	__u16 val16;
+	__u8 val8;
 	struct rtattr *nest;
 	int ret;
 
@@ -413,7 +415,9 @@ static int brlink_modify(int argc, char **argv)
 				return ret;
 		} else if (strcmp(*argv, "mcast_router") == 0) {
 			NEXT_ARG();
-			mcast_router = atoi(*argv);
+			if (get_u8(&val8, *argv, 0) || val8 > 0x7f)
+				invarg("invalid mcast_router", *argv);
+			mcast_router = val8;
 		} else if (strcmp(*argv, "mcast_flood") == 0) {
 			NEXT_ARG();
 			mcast_flood = parse_on_off("mcast_flood", *argv, &ret);
@@ -435,10 +439,13 @@ static int brlink_modify(int argc, char **argv)
 				invarg("invalid mcast_max_groups", *argv);
 		} else if (strcmp(*argv, "cost") == 0) {
 			NEXT_ARG();
-			cost = atoi(*argv);
+			if (get_u32(&cost, *argv, 0))
+				invarg("invalid cost", *argv);
 		} else if (strcmp(*argv, "priority") == 0) {
 			NEXT_ARG();
-			priority = atoi(*argv);
+			if (get_u16(&val16, *argv, 0) || val16 > 0x7fff)
+				invarg("invalid priority", *argv);
+			priority = val16;
 		} else if (strcmp(*argv, "state") == 0) {
 			NEXT_ARG();
 			char *endptr;
