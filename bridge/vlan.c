@@ -29,6 +29,34 @@ enum vlan_show_subject {
 
 #define VLAN_ID_LEN 9
 
+/* Parse "VID" or "VID-VID_END". A range must be increasing. vid_end is
+ * set to 0 when a single ID is given.
+ */
+static int vlan_parse_vid_range(char *arg, __u16 *vid, __u16 *vid_end)
+{
+	char *orig = strdupa(arg);	/* arg is split in place below */
+	char *p = strchr(arg, '-');
+
+	*vid_end = 0;
+	if (p)
+		*p++ = '\0';
+
+	if (get_vlan_id(vid, arg)) {
+		fprintf(stderr, "Invalid VLAN ID \"%s\"\n", orig);
+		return -1;
+	}
+
+	if (!p)
+		return 0;
+
+	if (get_vlan_id(vid_end, p) || *vid >= *vid_end) {
+		fprintf(stderr, "Invalid VLAN range \"%s\"\n", orig);
+		return -1;
+	}
+
+	return 0;
+}
+
 static void usage(void)
 {
 	fprintf(stderr,
@@ -180,18 +208,15 @@ static int vlan_modify(int cmd, int argc, char **argv)
 			NEXT_ARG();
 			d = *argv;
 		} else if (strcmp(*argv, "vid") == 0) {
-			char *p;
+			__u16 v, v_end;
 
 			NEXT_ARG();
-			p = strchr(*argv, '-');
-			if (p) {
-				*p = '\0';
-				p++;
-				vid = atoi(*argv);
-				vid_end = atoi(p);
+			if (vlan_parse_vid_range(*argv, &v, &v_end))
+				return -1;
+			vid = v;
+			if (v_end) {
+				vid_end = v_end;
 				vinfo.flags |= BRIDGE_VLAN_INFO_RANGE_BEGIN;
-			} else {
-				vid = atoi(*argv);
 			}
 		} else if (strcmp(*argv, "self") == 0) {
 			flags |= BRIDGE_FLAGS_SELF;
@@ -225,22 +250,10 @@ static int vlan_modify(int cmd, int argc, char **argv)
 		return -1;
 	}
 
-	if (vid >= 4096) {
-		fprintf(stderr, "Invalid VLAN ID \"%hu\"\n", vid);
+	if (vinfo.flags & BRIDGE_VLAN_INFO_RANGE_BEGIN &&
+	    vinfo.flags & BRIDGE_VLAN_INFO_PVID) {
+		fprintf(stderr, "pvid cannot be configured for a vlan range\n");
 		return -1;
-	}
-
-	if (vinfo.flags & BRIDGE_VLAN_INFO_RANGE_BEGIN) {
-		if (vid_end == -1 || vid_end >= 4096 || vid >= vid_end) {
-			fprintf(stderr, "Invalid VLAN range \"%hu-%hu\"\n",
-				vid, vid_end);
-			return -1;
-		}
-		if (vinfo.flags & BRIDGE_VLAN_INFO_PVID) {
-			fprintf(stderr,
-				"pvid cannot be configured for a vlan range\n");
-			return -1;
-		}
 	}
 
 	afspec = addattr_nest(&req.n, sizeof(req), IFLA_AF_SPEC);
@@ -294,37 +307,20 @@ static int vlan_option_set(int argc, char **argv)
 				return -1;
 			}
 		} else if (strcmp(*argv, "vid") == 0) {
-			short vid_end = -1;
-			char *p;
+			__u16 v, v_end;
 
 			NEXT_ARG();
-			p = strchr(*argv, '-');
-			if (p) {
-				*p = '\0';
-				p++;
-				vid = atoi(*argv);
-				vid_end = atoi(p);
-				if (vid >= vid_end || vid_end >= 4096) {
-					fprintf(stderr, "Invalid VLAN range \"%hu-%hu\"\n",
-						vid, vid_end);
-					return -1;
-				}
-			} else {
-				vid = atoi(*argv);
-			}
-			if (vid >= 4096) {
-				fprintf(stderr, "Invalid VLAN ID \"%hu\"\n",
-					vid);
+			if (vlan_parse_vid_range(*argv, &v, &v_end))
 				return -1;
-			}
+			vid = v;
 
 			vinfo.flags = BRIDGE_VLAN_INFO_ONLY_OPTS;
 			vinfo.vid = vid;
 			addattr_l(&req.n, sizeof(req), BRIDGE_VLANDB_ENTRY_INFO,
 				  &vinfo, sizeof(vinfo));
-			if (vid_end != -1)
+			if (v_end)
 				addattr16(&req.n, sizeof(req),
-					  BRIDGE_VLANDB_ENTRY_RANGE, vid_end);
+					  BRIDGE_VLANDB_ENTRY_RANGE, v_end);
 		} else if (strcmp(*argv, "state") == 0) {
 			char *endptr;
 			int state;
@@ -413,7 +409,6 @@ static int vlan_global_option_set(int argc, char **argv)
 		.bvm.family = PF_BRIDGE,
 	};
 	struct rtattr *afspec;
-	short vid_end = -1;
 	char *d = NULL;
 	short vid = -1;
 	__u64 val64;
@@ -435,33 +430,17 @@ static int vlan_global_option_set(int argc, char **argv)
 				return -1;
 			}
 		} else if (strcmp(*argv, "vid") == 0) {
-			char *p;
+			__u16 v, v_end;
 
 			NEXT_ARG();
-			p = strchr(*argv, '-');
-			if (p) {
-				*p = '\0';
-				p++;
-				vid = atoi(*argv);
-				vid_end = atoi(p);
-				if (vid >= vid_end || vid_end >= 4096) {
-					fprintf(stderr, "Invalid VLAN range \"%hu-%hu\"\n",
-						vid, vid_end);
-					return -1;
-				}
-			} else {
-				vid = atoi(*argv);
-			}
-			if (vid >= 4096) {
-				fprintf(stderr, "Invalid VLAN ID \"%hu\"\n",
-					vid);
+			if (vlan_parse_vid_range(*argv, &v, &v_end))
 				return -1;
-			}
+			vid = v;
 			addattr16(&req.n, sizeof(req), BRIDGE_VLANDB_GOPTS_ID,
 				  vid);
-			if (vid_end != -1)
+			if (v_end)
 				addattr16(&req.n, sizeof(req),
-					  BRIDGE_VLANDB_GOPTS_RANGE, vid_end);
+					  BRIDGE_VLANDB_GOPTS_RANGE, v_end);
 		} else if (strcmp(*argv, "mcast_snooping") == 0) {
 			NEXT_ARG();
 			if (get_u8(&val8, *argv, 0))
@@ -1111,6 +1090,7 @@ static int print_vlan_rtm_global_filter(struct nlmsghdr *n, void *arg)
 static int vlan_show(int argc, char **argv, int subject)
 {
 	char *filter_dev = NULL;
+	__u16 vid;
 	int ret = 0;
 
 	while (argc > 0) {
@@ -1123,7 +1103,9 @@ static int vlan_show(int argc, char **argv, int subject)
 			NEXT_ARG();
 			if (filter_vlan)
 				duparg("vid", *argv);
-			filter_vlan = atoi(*argv);
+			if (get_vlan_id(&vid, *argv))
+				invarg("invalid VLAN ID", *argv);
+			filter_vlan = vid;
 		}
 		argc--; argv++;
 	}
@@ -1229,6 +1211,7 @@ static int vlan_global_show(int argc, char **argv)
 	__u32 dump_flags = BRIDGE_VLANDB_DUMPF_GLOBAL;
 	int ret = 0, subject = VLAN_SHOW_VLAN;
 	char *filter_dev = NULL;
+	__u16 vid;
 
 	while (argc > 0) {
 		if (strcmp(*argv, "dev") == 0) {
@@ -1240,7 +1223,9 @@ static int vlan_global_show(int argc, char **argv)
 			NEXT_ARG();
 			if (filter_vlan)
 				duparg("vid", *argv);
-			filter_vlan = atoi(*argv);
+			if (get_vlan_id(&vid, *argv))
+				invarg("invalid VLAN ID", *argv);
+			filter_vlan = vid;
 		}
 		argc--; argv++;
 	}
