@@ -368,21 +368,21 @@ int print_class(struct nlmsghdr *n, void *arg)
 		else
 			fprintf(stderr, "[cannot parse class parameters]");
 	}
-	print_nl();
 	if (show_stats) {
 		struct rtattr *xstats = NULL;
 		open_json_object("stats");
 		if (tb[TCA_STATS] || tb[TCA_STATS2]) {
+			print_nl();
 			print_tcstats_attr(fp, tb, " ", &xstats);
-			print_string(PRINT_FP, NULL, "\n", NULL);
 		}
 		if (q && (xstats || tb[TCA_XSTATS]) && q->print_xstats) {
+			print_nl();
 			q->print_xstats(q, fp, xstats ? : tb[TCA_XSTATS]);
-			print_string(PRINT_FP, NULL, "\n", NULL);
 		}
 		close_json_object();
 	}
 	close_json_object();
+	print_string(PRINT_FP, NULL, "\n", NULL);
 	return 0;
 }
 

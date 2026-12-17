@@ -320,29 +320,28 @@ int print_qdisc(struct nlmsghdr *n, void *arg)
 	}
 	close_json_object();
 
-	print_nl();
-
 	if (show_details && tb[TCA_STAB]) {
-		print_size_table(tb[TCA_STAB]);
 		print_nl();
+		print_size_table(tb[TCA_STAB]);
 	}
 
 	if (show_stats) {
 		struct rtattr *xstats = NULL;
 
 		if (tb[TCA_STATS] || tb[TCA_STATS2] || tb[TCA_XSTATS]) {
-			print_tcstats_attr(fp, tb, " ", &xstats);
 			print_nl();
+			print_tcstats_attr(fp, tb, " ", &xstats);
 		}
 
 		if (q && xstats && q->print_xstats) {
-			q->print_xstats(q, fp, xstats);
 			print_nl();
+			q->print_xstats(q, fp, xstats);
 		}
 	}
 
 	print_ext_msg(tb);
 	close_json_object();
+	print_string(PRINT_FP, NULL, "\n", NULL);
 	return 0;
 }
 

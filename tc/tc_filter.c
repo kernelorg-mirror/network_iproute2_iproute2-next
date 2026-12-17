@@ -366,15 +366,14 @@ int print_filter(struct nlmsghdr *n, void *arg)
 			close_json_object();
 		}
 	}
-	print_nl();
-
 	if (show_stats && (tb[TCA_STATS] || tb[TCA_STATS2])) {
-		print_tcstats_attr(fp, tb, " ", NULL);
 		print_nl();
+		print_tcstats_attr(fp, tb, " ", NULL);
 	}
 
 	print_ext_msg(tb);
 	close_json_object();
+	print_string(PRINT_FP, NULL, "\n", NULL);
 	return 0;
 }
 
