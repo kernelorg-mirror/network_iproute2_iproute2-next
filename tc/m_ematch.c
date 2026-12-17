@@ -390,10 +390,43 @@ int parse_ematch(int *argc_p, char ***argv_p, int tca_id, struct nlmsghdr *n)
 	return 0;
 }
 
+/*
+ * The ematch expression is laid out over several indented lines for human
+ * readers.  Neither JSON nor oneline mode can carry that layout: in JSON the
+ * whole expression is a single string value, and oneline needs the record to
+ * stay on one line.  Both collapse a line break to a single space, which
+ * keeps the terms apart; _SL_ covers the plaintext and oneline cases.
+ */
+static bool ematch_is_flat(void)
+{
+	return is_json_context() || oneline;
+}
+
+static void ematch_separate(FILE *fd)
+{
+	if (is_json_context())
+		fprintf(fd, " ");
+	else if (oneline)
+		fprintf(fd, "%s ", _SL_);
+	else
+		fprintf(fd, "%s", _SL_);
+}
+
+static void ematch_indent(FILE *fd, int depth)
+{
+	int n;
+
+	if (ematch_is_flat())
+		return;
+
+	for (n = 0; n < depth; n++)
+		fprintf(fd, "  ");
+}
+
 static int print_ematch_seq(FILE *fd, struct rtattr **tb, int start,
 			    int prefix)
 {
-	int n, i = start;
+	int i = start;
 	struct tcf_ematch_hdr *hdr;
 	int dlen;
 	void *data;
@@ -420,13 +453,19 @@ static int print_ematch_seq(FILE *fd, struct rtattr **tb, int start,
 				return -1;
 
 			ref = *(__u32 *) data;
-			fprintf(fd, "(\n");
-			for (n = 0; n <= prefix; n++)
-				fprintf(fd, "  ");
+			fprintf(fd, "(");
+			/* The break after "(" and the one before ")" are part
+			 * of the indented layout; flattened output puts the
+			 * sub-expression right inside the parentheses.
+			 */
+			if (!ematch_is_flat()) {
+				ematch_separate(fd);
+				ematch_indent(fd, prefix + 1);
+			}
 			if (print_ematch_seq(fd, tb, ref + 1, prefix + 1) < 0)
 				return -1;
-			for (n = 0; n < prefix; n++)
-				fprintf(fd, "  ");
+			if (!ematch_is_flat())
+				ematch_indent(fd, prefix);
 			fprintf(fd, ") ");
 
 		} else {
@@ -434,17 +473,22 @@ static int print_ematch_seq(FILE *fd, struct rtattr **tb, int start,
 
 			e = get_ematch_kind_num(hdr->kind);
 			if (e == NULL)
-				fprintf(fd, "[unknown ematch %d]\n",
-				    hdr->kind);
+				fprintf(fd, "[unknown ematch %d]", hdr->kind);
 			else {
 				fprintf(fd, "%s(", e->kind);
 				if (e->print_eopt(fd, hdr, data, dlen) < 0)
 					return -1;
-				fprintf(fd, ")\n");
+				fprintf(fd, ")");
 			}
-			if (hdr->flags & TCF_EM_REL_MASK)
-				for (n = 0; n < prefix; n++)
-					fprintf(fd, "  ");
+			/* The separator goes between terms: a trailing one
+			 * would show up as padding before a ")" or at the
+			 * end of the expression.
+			 */
+			if (hdr->flags & TCF_EM_REL_MASK) {
+				ematch_separate(fd);
+				ematch_indent(fd, prefix);
+			} else if (!ematch_is_flat())
+				ematch_separate(fd);
 		}
 
 		switch (hdr->flags & TCF_EM_REL_MASK) {
@@ -480,7 +524,9 @@ static int print_ematch_list(FILE *fd, struct tcf_ematch_tree_hdr *hdr,
 		if (parse_rtattr_nested(tb, hdr->nmatches, rta) < 0)
 			goto errout;
 
-		fprintf(fd, "\n  ");
+		if (!ematch_is_flat())
+			fprintf(fd, "%s", _SL_);
+		ematch_indent(fd, 1);
 		if (print_ematch_seq(fd, tb, 1, 1) < 0)
 			goto errout;
 	}
@@ -491,10 +537,14 @@ errout:
 	return err;
 }
 
-int print_ematch(FILE *fd, const struct rtattr *rta)
+int print_ematch(const struct rtattr *rta)
 {
 	struct rtattr *tb[TCA_EMATCH_TREE_MAX+1];
 	struct tcf_ematch_tree_hdr *hdr;
+	char *buf = NULL;
+	size_t len = 0;
+	FILE *expr;
+	int err;
 
 	if (parse_rtattr_nested(tb, TCA_EMATCH_TREE_MAX, rta) < 0)
 		return -1;
@@ -516,7 +566,36 @@ int print_ematch(FILE *fd, const struct rtattr *rta)
 
 	hdr = RTA_DATA(tb[TCA_EMATCH_TREE_HDR]);
 
-	return print_ematch_list(fd, hdr, tb[TCA_EMATCH_TREE_LIST]);
+	/*
+	 * Render into a memory stream first.  The ematch printers below are
+	 * all FILE * based, and buffering lets the finished expression be
+	 * handed to print_string() as a single "ematch" value - the callers
+	 * (basic, flow, cgroup) are JSON aware, so writing to their stream
+	 * directly would put raw text in the middle of the JSON output.
+	 */
+	expr = open_memstream(&buf, &len);
+	if (expr == NULL) {
+		fprintf(stderr, "Unable to allocate ematch buffer\n");
+		return -1;
+	}
+
+	err = print_ematch_list(expr, hdr, tb[TCA_EMATCH_TREE_LIST]);
+	fclose(expr);
+
+	/*
+	 * The last term is followed by a separator.  Trim it for JSON so the
+	 * string does not end in a space; the plaintext form keeps its
+	 * trailing newline, which is what ends the filter's output line.
+	 */
+	if (is_json_context())
+		while (len > 0 && buf[len - 1] == ' ')
+			buf[--len] = '\0';
+
+	if (err == 0 && len > 0)
+		print_string(PRINT_ANY, "ematch", "%s", buf);
+
+	free(buf);
+	return err;
 }
 
 struct bstr *bstr_alloc(const char *text)

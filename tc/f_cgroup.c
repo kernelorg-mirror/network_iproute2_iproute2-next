@@ -89,7 +89,7 @@ static int cgroup_print_opt(const struct filter_util *qu, FILE *f,
 		print_0xhex(PRINT_ANY, "handle", "handle %#llx ", handle);
 
 	if (tb[TCA_CGROUP_EMATCHES])
-		print_ematch(f, tb[TCA_CGROUP_EMATCHES]);
+		print_ematch(tb[TCA_CGROUP_EMATCHES]);
 
 	if (tb[TCA_CGROUP_POLICE]) {
 		print_nl();

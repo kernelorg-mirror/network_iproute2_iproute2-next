@@ -126,7 +126,7 @@ static int basic_print_opt(const struct filter_util *qu, FILE *f,
 	}
 
 	if (tb[TCA_BASIC_EMATCHES])
-		print_ematch(f, tb[TCA_BASIC_EMATCHES]);
+		print_ematch(tb[TCA_BASIC_EMATCHES]);
 
 	if (tb[TCA_BASIC_POLICE]) {
 		print_nl();
